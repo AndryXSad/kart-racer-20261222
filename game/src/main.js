@@ -147,6 +147,16 @@ window.addEventListener('keydown', e => {
   else if (k === 'r' && state.phase !== 'menu') { resetRace(); startCountdown(); }
 });
 window.addEventListener('keyup', e => keys.delete(keyName(e)));
+// If the tab is hidden mid-race, pause instead of letting the pack drive
+// away, and drop every held key so the throttle cannot stick on return.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    keys.clear();
+    state.mouse.down = false;
+    if (state.phase === 'race' || state.phase === 'countdown') state.paused = true;
+  }
+});
+window.addEventListener('blur', () => { keys.clear(); state.mouse.down = false; });
 
 function canvasPoint(e) {
   const rect = canvas.getBoundingClientRect();
@@ -362,6 +372,23 @@ function updatePlayer(dt) {
     audio.boost();
   }
   pickupCheck(p, seg);
+  // Slipstream: tuck in behind a rival on the same line for a moment and
+  // the tow turns into a short boost — rewards close, clean chasing and
+  // gives the pack a way back without spending an item.
+  const tow = state.karts.some(k => !k.isPlayer &&
+    k.distance - p.distance > 650 && k.distance - p.distance < 2600 &&
+    Math.abs(k.lane - p.lane) < 0.3);
+  if (tow && p.speed > 6000 && p.spinT <= 0 && p.boostT <= 0) {
+    state.slipstreamT = (state.slipstreamT || 0) + dt;
+    if (state.slipstreamT >= 1.2) {
+      state.slipstreamT = 0;
+      p.boostT = Math.max(p.boostT, 0.9);
+      showBanner('💨 SLIPSTREAM!', 'Clean air, free speed', 1.1, '#8be9ff');
+      audio.boost();
+    }
+  } else {
+    state.slipstreamT = Math.max(0, (state.slipstreamT || 0) - dt * 2);
+  }
   if (p.boostT > 0 && Math.random() < 0.8) spawnBoostSparks();
   if (state.offroad && p.speed > 2500 && Math.random() < 0.6) spawnDust();
 }
